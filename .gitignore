@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+venv/
+.venv/
+
+# Runtime database and logs
+database/*.db
+database/*.db-wal
+database/*.db-shm
+logs/*.log*
+!logs/.gitkeep
+
+# Trained model artifact (installed separately)
+models/*.pkl
+models/*.joblib
+
+# OS files
+.DS_Store

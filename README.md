@@ -44,7 +44,7 @@ Key capabilities:
 Target directory on Raspberry Pi:
 
 ```bash
-cd "/home/ajay/Dry And Wet Waste Classifier"
+cd "/home/user/Dry And Wet Waste Classifier"
 ```
 
 ### Existing Virtual Environment
@@ -178,9 +178,9 @@ After=network.target
 
 [Service]
 Type=simple
-User=ajay
-WorkingDirectory=/home/ajay/Dry And Wet Waste Classifier
-ExecStart=/home/ajay/Dry And Wet Waste Classifier/run.sh
+User=divyanshu
+WorkingDirectory=/home/user/Dry And Wet Waste Classifier
+ExecStart=/home/user/Dry And Wet Waste Classifier/run.sh
 Restart=on-failure
 RestartSec=5
 

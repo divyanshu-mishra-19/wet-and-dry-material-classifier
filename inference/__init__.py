@@ -9,7 +9,7 @@ from inference.model_interface import (
 )
 from inference.model_loader import ModelLoader, ModelState, ModelStatusInfo
 from inference.predictor import Predictor
-from inference.preprocessing import ThermalPreprocessor
+from inference.preprocessing import ThermalPreprocessor, extract_roi, extract_roi_features
 
 __all__ = [
     "InvalidModelError",
@@ -21,5 +21,7 @@ __all__ = [
     "PredictionResult",
     "Predictor",
     "ThermalPreprocessor",
+    "extract_roi",
+    "extract_roi_features",
     "normalize_class_label",
 ]

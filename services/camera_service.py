@@ -147,7 +147,11 @@ class CameraService:
                 self._handle_read_error(f"Unexpected capture error: {exc}")
 
             elapsed = time.monotonic() - cycle_start
-            sleep_time = max(0.05, self._frame_interval - elapsed)
+            sleep_time = (
+                max(0.005, self._frame_interval - elapsed)
+                if elapsed < self._frame_interval
+                else 0.002
+            )
             self._stop_event.wait(sleep_time)
 
     def _attempt_connect(self) -> bool:

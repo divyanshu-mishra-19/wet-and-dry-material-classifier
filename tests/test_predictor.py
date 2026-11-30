@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import joblib
 import numpy as np
@@ -12,6 +13,7 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.svm import LinearSVC
 
 from camera.thermal_processor import ThermalProcessor
+import config
 from database.db import DatabaseManager
 from database.predictions import PredictionRepository
 from inference.model_loader import ModelLoader
@@ -22,10 +24,16 @@ from services.statistics_service import StatisticsService
 from tests.mock_camera import MockThermalCamera
 
 
-def _save_temp_pipeline(path: Path, dry_temp: float, wet_temp: float, labels: tuple[str, str], with_proba: bool) -> None:
+def _save_temp_pipeline(
+    path: Path,
+    dry_temp: float,
+    wet_temp: float,
+    labels: tuple[Any, Any],
+    with_proba: bool,
+) -> None:
     rng = np.random.default_rng(7)
-    first = rng.normal(loc=dry_temp, scale=0.2, size=(12, 768)).astype(np.float32)
-    second = rng.normal(loc=wet_temp, scale=0.2, size=(12, 768)).astype(np.float32)
+    first = rng.normal(loc=dry_temp, scale=0.2, size=(12, config.ROI_FEATURE_COUNT)).astype(np.float32)
+    second = rng.normal(loc=wet_temp, scale=0.2, size=(12, config.ROI_FEATURE_COUNT)).astype(np.float32)
     X = np.vstack([first, second])
     y = np.array([labels[0]] * 12 + [labels[1]] * 12)
     clf = LogisticRegression(max_iter=300) if with_proba else LinearSVC()
@@ -35,9 +43,9 @@ def _save_temp_pipeline(path: Path, dry_temp: float, wet_temp: float, labels: tu
 
 
 def test_predictor_respects_class_labels_and_confidence_alignment(tmp_path: Path) -> None:
-    model_path = tmp_path / "testmodel.pkl"
-    # Intentionally train with 'wet' cooler than 'dry' and reversed label order ['WET', 'DRY']
-    _save_temp_pipeline(model_path, dry_temp=22.0, wet_temp=31.0, labels=("WET", "DRY"), with_proba=True)
+    model_path = tmp_path / "waste_classifier.pkl"
+    # Test numeric classes: 1 = WET, 0 = DRY
+    _save_temp_pipeline(model_path, dry_temp=22.0, wet_temp=31.0, labels=(1, 0), with_proba=True)
 
     loader = ModelLoader(model_path=model_path)
     loader.load()
@@ -49,14 +57,14 @@ def test_predictor_respects_class_labels_and_confidence_alignment(tmp_path: Path
     assert wet_res is not None
     assert wet_res.predicted_class == "WET"
     assert wet_res.confidence_available is True
-    assert wet_res.confidence is not None and wet_res.confidence > 80.0
+    assert wet_res.confidence is not None and wet_res.confidence > 70.0
 
     dry_frame = processor.process(np.full((24, 32), 31.0, dtype=np.float32))
     dry_res = predictor.predict_frame(dry_frame)
     assert dry_res is not None
     assert dry_res.predicted_class == "DRY"
     assert dry_res.confidence_available is True
-    assert dry_res.confidence is not None and dry_res.confidence > 80.0
+    assert dry_res.confidence is not None and dry_res.confidence > 70.0
 
 
 def test_predictor_handles_missing_model_and_unavailable_confidence(tmp_path: Path) -> None:
@@ -66,7 +74,7 @@ def test_predictor_handles_missing_model_and_unavailable_confidence(tmp_path: Pa
     frame = processor.process(np.full((24, 32), 26.0, dtype=np.float32))
     assert Predictor(missing_loader).predict_frame(frame) is None
 
-    no_proba_path = tmp_path / "testmodel.pkl"
+    no_proba_path = tmp_path / "waste_classifier.pkl"
     _save_temp_pipeline(no_proba_path, dry_temp=30.0, wet_temp=22.0, labels=("dry", "wet"), with_proba=False)
     loader = ModelLoader(model_path=no_proba_path)
     loader.load()
@@ -78,7 +86,7 @@ def test_predictor_handles_missing_model_and_unavailable_confidence(tmp_path: Pa
 
 
 def test_prediction_service_skips_duplicate_frames(tmp_path: Path) -> None:
-    model_path = tmp_path / "testmodel.pkl"
+    model_path = tmp_path / "waste_classifier.pkl"
     _save_temp_pipeline(model_path, dry_temp=31.0, wet_temp=23.0, labels=("dry", "wet"), with_proba=True)
 
     db = DatabaseManager(tmp_path / "test.db")

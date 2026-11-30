@@ -56,9 +56,12 @@
           <div class="card-header">
             <div>
               <h2 class="card-title">Live Thermal Camera</h2>
-              <p class="card-subtitle">Real-time heat view</p>
+              <p class="card-subtitle">Real-time heat view · Specimen ROI (12 × 16)</p>
             </div>
-            <div class="refresh-badge" id="camera-refresh-status">Connecting...</div>
+            <div class="header-badges">
+              <span class="roi-badge" id="roi-badge" title="Specimen extraction region">ROI: 12×16 (192 px)</span>
+              <div class="refresh-badge" id="camera-refresh-status">Connecting...</div>
+            </div>
           </div>
 
           <div class="thermal-viewer">

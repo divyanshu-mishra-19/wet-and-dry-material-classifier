@@ -10,6 +10,16 @@
     page: 0,
     totalRecords: 0,
     sseConnected: false,
+    roi: {
+      row_start: 6,
+      row_end: 18,
+      col_start: 8,
+      col_end: 24,
+      height: 12,
+      width: 16,
+      features: 192,
+    },
+    showRoi: true,
     charts: {
       distribution: null,
       timeline: null,
@@ -34,6 +44,7 @@
     thermalOverlayTitle: document.getElementById("thermal-overlay-title"),
     thermalOverlayMsg: document.getElementById("thermal-overlay-message"),
     camRefreshStatus: document.getElementById("camera-refresh-status"),
+    roiBadge: document.getElementById("roi-badge"),
     tempMin: document.getElementById("temp-min"),
     tempAvg: document.getElementById("temp-avg"),
     tempMax: document.getElementById("temp-max"),
@@ -293,6 +304,83 @@
       el.thermalCanvas.width,
       el.thermalCanvas.height
     );
+
+    // Draw central ROI bounding box
+    drawRoiOverlay(displayCtx);
+  }
+
+  function updateRoiBadge() {
+    if (!el.roiBadge || !state.roi) return;
+    el.roiBadge.textContent = `ROI: ${state.roi.width}×${state.roi.height} (${state.roi.features} px)`;
+  }
+
+  function drawRoiOverlay(ctx) {
+    if (!state.showRoi || !state.roi) return;
+
+    const scaleX = el.thermalCanvas.width / 32;
+    const scaleY = el.thermalCanvas.height / 24;
+
+    const x = state.roi.col_start * scaleX;
+    const y = state.roi.row_start * scaleY;
+    const w = (state.roi.col_end - state.roi.col_start) * scaleX;
+    const h = (state.roi.row_end - state.roi.row_start) * scaleY;
+
+    ctx.save();
+
+    // High-visibility dashed cyan bounding box with dark shadow
+    ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
+    ctx.shadowBlur = 4;
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.strokeRect(x, y, w, h);
+
+    // Precision corner brackets
+    ctx.setLineDash([]);
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2.5;
+    const bracketLen = 12;
+
+    // Top-left
+    ctx.beginPath();
+    ctx.moveTo(x, y + bracketLen);
+    ctx.lineTo(x, y);
+    ctx.lineTo(x + bracketLen, y);
+    ctx.stroke();
+
+    // Top-right
+    ctx.beginPath();
+    ctx.moveTo(x + w - bracketLen, y);
+    ctx.lineTo(x + w, y);
+    ctx.lineTo(x + w, y + bracketLen);
+    ctx.stroke();
+
+    // Bottom-left
+    ctx.beginPath();
+    ctx.moveTo(x, y + h - bracketLen);
+    ctx.lineTo(x, y + h);
+    ctx.lineTo(x + bracketLen, y + h);
+    ctx.stroke();
+
+    // Bottom-right
+    ctx.beginPath();
+    ctx.moveTo(x + w - bracketLen, y + h);
+    ctx.lineTo(x + w, y + h);
+    ctx.lineTo(x + w, y + h - bracketLen);
+    ctx.stroke();
+
+    // Label tag at top-left of box
+    const label = `Specimen ROI ${state.roi.width}×${state.roi.height}`;
+    ctx.font = "bold 11px -apple-system, BlinkMacSystemFont, sans-serif";
+    const textWidth = ctx.measureText(label).width;
+
+    ctx.fillStyle = "rgba(15, 23, 42, 0.75)";
+    ctx.fillRect(x + 2, y + 2, textWidth + 10, 18);
+
+    ctx.fillStyle = "#38bdf8";
+    ctx.fillText(label, x + 7, y + 15);
+
+    ctx.restore();
   }
 
   function updateStatistics(stats) {
@@ -509,6 +597,10 @@
         fetchJson("/api/statistics"),
       ]);
       updatePiStatus(true);
+      if (statusData.roi) {
+        state.roi = statusData.roi;
+        updateRoiBadge();
+      }
       updateCameraStatus(statusData.camera);
       updateModelStatus(statusData.model);
       if (thermalData.available && thermalData.frame) {
@@ -534,6 +626,10 @@
 
     source.addEventListener("snapshot", (event) => {
       const data = JSON.parse(event.data);
+      if (data.roi) {
+        state.roi = data.roi;
+        updateRoiBadge();
+      }
       updateCameraStatus(data.camera);
       updateModelStatus(data.model);
       if (data.thermal) renderThermalFrame(data.thermal);
@@ -586,6 +682,15 @@
   }
 
   function bindEvents() {
+    if (el.roiBadge) {
+      el.roiBadge.style.cursor = "pointer";
+      el.roiBadge.title = "Click to toggle specimen ROI box overlay";
+      el.roiBadge.addEventListener("click", () => {
+        state.showRoi = !state.showRoi;
+        el.roiBadge.style.opacity = state.showRoi ? "1" : "0.5";
+      });
+    }
+
     el.refreshHistoryBtn.addEventListener("click", () => {
       refreshHistoryAndCharts();
     });

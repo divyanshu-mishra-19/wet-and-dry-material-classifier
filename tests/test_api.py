@@ -11,14 +11,15 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
+import config
 from app import create_app
 from tests.mock_camera import MockThermalCamera
 
 
 def _create_compatible_model(path: Path) -> None:
     rng = np.random.default_rng(123)
-    dry = rng.normal(loc=30.5, scale=0.3, size=(10, 768)).astype(np.float32)
-    wet = rng.normal(loc=24.0, scale=0.3, size=(10, 768)).astype(np.float32)
+    dry = rng.normal(loc=30.5, scale=0.3, size=(10, config.ROI_FEATURE_COUNT)).astype(np.float32)
+    wet = rng.normal(loc=24.0, scale=0.3, size=(10, config.ROI_FEATURE_COUNT)).astype(np.float32)
     X = np.vstack([dry, wet])
     y = np.array(["dry"] * 10 + ["wet"] * 10)
     pipe = Pipeline([("scaler", StandardScaler()), ("clf", LogisticRegression(max_iter=200))])
@@ -55,6 +56,8 @@ def test_api_when_model_is_missing(tmp_path: Path) -> None:
         assert status_data["camera"]["connected"] is True
         assert status_data["model"]["state"] == "NOT_INSTALLED"
         assert status_data["model"]["message"] == "MODEL NOT INSTALLED"
+        assert "roi" in status_data
+        assert status_data["roi"]["features"] == config.ROI_FEATURE_COUNT
 
         thermal_resp = client.get("/api/thermal")
         assert thermal_resp.status_code == 200
@@ -63,6 +66,8 @@ def test_api_when_model_is_missing(tmp_path: Path) -> None:
         assert thermal_data["frame"]["shape"] == [24, 32]
         assert len(thermal_data["frame"]["matrix"]) == 24
         assert len(thermal_data["frame"]["matrix"][0]) == 32
+        assert "roi" in thermal_data
+        assert thermal_data["roi"]["features"] == config.ROI_FEATURE_COUNT
 
         pred_resp = client.get("/api/prediction")
         assert pred_resp.status_code == 200

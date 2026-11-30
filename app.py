@@ -158,7 +158,7 @@ def create_app(
 
     @app.route("/api/status", methods=["GET"])
     def api_status() -> Response:
-        """Return camera status, model status, system info, and app status."""
+        """Return camera status, model status, system info, app status, and ROI configuration."""
         return jsonify(
             {
                 "application": {
@@ -170,20 +170,23 @@ def create_app(
                 "system": _get_system_info(app_ctx),
                 "camera": camera_service.get_status(),
                 "model": model_loader.get_status().to_dict(),
+                "roi": config.get_roi_config(),
             }
         )
 
     @app.route("/api/thermal", methods=["GET"])
     def api_thermal() -> Response:
-        """Return the latest cached thermal matrix and temperature statistics."""
+        """Return the latest cached thermal matrix, temperature statistics, and ROI configuration."""
         frame = camera_service.get_latest_frame()
         cam_status = camera_service.get_status()
+        roi_info = config.get_roi_config()
         if frame is None:
             return jsonify(
                 {
                     "available": False,
                     "frame": None,
                     "camera": cam_status,
+                    "roi": roi_info,
                 }
             )
         return jsonify(
@@ -191,6 +194,7 @@ def create_app(
                 "available": True,
                 "frame": frame.to_payload(),
                 "camera": cam_status,
+                "roi": roi_info,
             }
         )
 
@@ -257,6 +261,7 @@ def create_app(
                     "thermal": latest_frame.to_payload() if latest_frame is not None else None,
                     "prediction": prediction_service.get_latest_prediction_payload(),
                     "statistics": statistics_service.get_statistics(),
+                    "roi": config.get_roi_config(),
                 }
                 yield _format_sse("snapshot", snapshot)
 

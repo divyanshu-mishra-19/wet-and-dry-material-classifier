@@ -12,16 +12,19 @@ PORT="${PORT:-5000}"
 if [[ -d "$VENV_DIR" ]]; then
   # shellcheck disable=SC1091
   source "$VENV_DIR/bin/activate"
-  PYTHON_BIN="python"
-elif [[ -n "${VIRTUAL_ENV:-}" ]] && command -v python >/dev/null 2>&1; then
-  echo "[INFO] Local venv not found at $VENV_DIR; using active environment ($VIRTUAL_ENV)."
-  PYTHON_BIN="python"
-elif command -v python3 >/dev/null 2>&1; then
-  echo "[INFO] Local venv not found at $VENV_DIR; using active Python ($(which python3))."
-  PYTHON_BIN="python3"
+  PYTHON_BIN="$VENV_DIR/bin/python"
+elif [[ -n "${VIRTUAL_ENV:-}" ]] && [[ -x "${VIRTUAL_ENV}/bin/python" ]]; then
+  echo "[INFO] Using currently active virtual environment: $VIRTUAL_ENV"
+  PYTHON_BIN="${VIRTUAL_ENV}/bin/python"
+elif [[ "$(uname -s)" == "Darwin" ]] && [[ -n "${CONDA_PREFIX:-}" ]] && [[ -x "${CONDA_PREFIX}/bin/python" ]]; then
+  echo "[INFO] macOS dev: using active conda environment ($CONDA_PREFIX)."
+  PYTHON_BIN="${CONDA_PREFIX}/bin/python"
 else
   echo "[ERROR] Virtual environment not found at: $VENV_DIR" >&2
-  echo "Create or point VENV_DIR to your existing Raspberry Pi venv before running." >&2
+  echo "Please create and activate the virtual environment first:" >&2
+  echo "  python3 -m venv venv" >&2
+  echo "  source venv/bin/activate" >&2
+  echo "  pip install -r requirements.txt" >&2
   exit 1
 fi
 

@@ -73,13 +73,14 @@ class MLX90640Camera(CameraInterface):
         return self._connected and self._mlx is not None
 
     def connect(self) -> None:
-        """Initialize I2C via board.I2C() and configure Adafruit MLX90640."""
+        """Initialize I2C via busio.I2C(board.SCL, board.SDA, frequency=400000) and configure Adafruit MLX90640."""
         if self.is_connected:
             return
 
         try:
             import adafruit_mlx90640  # type: ignore[import-not-found]
             import board  # type: ignore[import-not-found]
+            import busio  # type: ignore[import-not-found]
         except ImportError as exc:
             self._connected = False
             raise CameraConnectionError(
@@ -87,12 +88,18 @@ class MLX90640Camera(CameraInterface):
             ) from exc
 
         try:
-            self._i2c = board.I2C()
+            # Verified initialization method matching standalone camera test:
+            # Explicit busio.I2C on board SCL and SDA pins with 400kHz fast mode
+            self._i2c = busio.I2C(
+                board.SCL,
+                board.SDA,
+                frequency=400000,
+            )
             self._mlx = adafruit_mlx90640.MLX90640(self._i2c)
             self._configure_refresh_rate(adafruit_mlx90640)
             self._connected = True
             logger.info(
-                "Connected to MLX90640 thermal camera (refresh_rate=%.1f Hz).",
+                "Connected to MLX90640 thermal camera (refresh_rate=%.1f Hz, frequency=400kHz).",
                 self.refresh_rate_hz,
             )
         except Exception as exc:
@@ -133,6 +140,10 @@ class MLX90640Camera(CameraInterface):
         matrix = np.asarray(self._frame_buffer, dtype=np.float32).reshape(
             (config.THERMAL_HEIGHT, config.THERMAL_WIDTH)
         )
+
+        if not np.all(np.isfinite(matrix)):
+            raise CameraReadError("MLX90640 frame contains non-finite values (NaN or Inf).")
+
         return np.ascontiguousarray(matrix, dtype=np.float32)
 
     def close(self) -> None:

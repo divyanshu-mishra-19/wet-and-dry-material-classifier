@@ -99,3 +99,61 @@ def test_camera_service_handles_connection_failure_without_crashing() -> None:
         assert service.get_latest_frame() is None
     finally:
         service.stop()
+
+
+def test_mlx90640_camera_unconnected_read_raises() -> None:
+    from camera.mlx90640 import CameraReadError, MLX90640Camera
+
+    cam = MLX90640Camera()
+    assert not cam.is_connected
+    with pytest.raises(CameraReadError, match="Camera is not connected"):
+        cam.read_frame()
+
+
+def test_mlx90640_camera_mocked_hardware_lifecycle(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+    from unittest.mock import MagicMock
+    from camera.mlx90640 import MLX90640Camera
+
+    # Mock board, busio, adafruit_mlx90640 modules
+    mock_board = MagicMock()
+    mock_board.SCL = "SCL_PIN"
+    mock_board.SDA = "SDA_PIN"
+
+    mock_i2c_instance = MagicMock()
+    mock_busio = MagicMock()
+    mock_busio.I2C.return_value = mock_i2c_instance
+
+    mock_mlx_instance = MagicMock()
+    def fake_get_frame(buf: list[float]) -> None:
+        for i in range(len(buf)):
+            buf[i] = 27.5 + (i * 0.005)
+
+    mock_mlx_instance.getFrame.side_effect = fake_get_frame
+
+    mock_adafruit_mlx = MagicMock()
+    mock_adafruit_mlx.MLX90640.return_value = mock_mlx_instance
+    mock_adafruit_mlx.RefreshRate.REFRESH_2_HZ = 2
+
+    monkeypatch.setitem(sys.modules, "board", mock_board)
+    monkeypatch.setitem(sys.modules, "busio", mock_busio)
+    monkeypatch.setitem(sys.modules, "adafruit_mlx90640", mock_adafruit_mlx)
+
+    cam = MLX90640Camera(refresh_rate_hz=2.0)
+    try:
+        cam.connect()
+        assert cam.is_connected
+        # Verify busio.I2C was called with SCL, SDA, and frequency=400000
+        mock_busio.I2C.assert_called_once_with("SCL_PIN", "SDA_PIN", frequency=400000)
+        mock_adafruit_mlx.MLX90640.assert_called_once_with(mock_i2c_instance)
+
+        frame = cam.read_frame()
+        assert frame.shape == (24, 32)
+        assert frame.dtype == np.float32
+        assert frame.flags["C_CONTIGUOUS"]
+        assert frame[0, 0] == pytest.approx(27.5, abs=1e-3)
+    finally:
+        cam.close()
+
+    assert not cam.is_connected
+    mock_i2c_instance.deinit.assert_called_once()

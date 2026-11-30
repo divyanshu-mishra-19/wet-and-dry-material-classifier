@@ -149,15 +149,16 @@
       el.modelNotice.classList.add("hidden");
     } else if (model.state === "NOT_INSTALLED") {
       setDotClass(el.modelDot, "warn");
-      el.modelText.textContent = "Not Installed";
-      el.modelBadge.textContent = "MODEL NOT INSTALLED";
+      el.modelText.textContent = "Not Loaded";
+      el.modelBadge.textContent = "NOT LOADED";
       el.modelBadge.className = "model-state-badge badge-warn";
-      el.detailModelStatus.textContent = "MODEL NOT INSTALLED";
+      el.detailModelStatus.textContent = "Model not loaded – camera monitoring available.";
       el.modelNotice.className = "model-notice notice-warn";
-      el.modelNoticeTitle.textContent = "MODEL NOT INSTALLED";
+      el.modelNotice.classList.remove("hidden");
+      el.modelNoticeTitle.textContent = "Model not loaded – camera monitoring available.";
       el.modelNoticeBody.textContent =
         "Place your trained model file at models/testmodel.pkl and restart the application to enable predictions.";
-      renderWaitingPrediction("Waiting for model");
+      renderWaitingPrediction("Model not loaded – camera monitoring available.");
     } else {
       setDotClass(el.modelDot, "error");
       el.modelText.textContent = "Error";
@@ -190,7 +191,7 @@
     if (!payload.available || !payload.prediction) {
       const msg = payload.model_status && payload.model_status.state === "READY"
         ? "Waiting for frame"
-        : "Waiting for model";
+        : "Model not loaded – camera monitoring available.";
       renderWaitingPrediction(msg);
       return;
     }

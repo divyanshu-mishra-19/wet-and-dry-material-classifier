@@ -122,7 +122,17 @@ class ModelLoader:
             resolved_path = self._resolve_model_path()
             self._metadata = self._load_metadata()
 
-            # Determine expected features (use metadata if explicitly stated, else config)
+            # Determine expected features (use matching metadata if explicitly stated, else config)
+            if self._metadata and not self._custom_path_provided:
+                meta_filename = self._metadata.get("model_filename")
+                if meta_filename and resolved_path is not None and meta_filename != resolved_path.name:
+                    logger.debug(
+                        "Ignoring metadata for %s because active model is %s.",
+                        meta_filename,
+                        resolved_path.name,
+                    )
+                    self._metadata = None
+
             expected_feat = self.expected_features
             if self._metadata and "expected_features" in self._metadata:
                 expected_feat = int(self._metadata["expected_features"])
@@ -153,6 +163,7 @@ class ModelLoader:
             try:
                 loaded_obj = joblib.load(resolved_path)
                 adapter = ModelAdapter(loaded_obj, expected_features=expected_feat)
+                self._optimize_for_single_sample_inference(loaded_obj)
             except InvalidModelError as exc:
                 self._adapter = None
                 self._status = ModelStatusInfo(
@@ -217,3 +228,17 @@ class ModelLoader:
         """Return the current ModelStatusInfo snapshot."""
         with self._lock:
             return self._status
+
+    @staticmethod
+    def _optimize_for_single_sample_inference(estimator: Any) -> None:
+        """Set n_jobs=1 on loaded forest estimators to avoid per-frame threadpool overhead."""
+        targets = [estimator]
+        named_steps = getattr(estimator, "named_steps", None)
+        if isinstance(named_steps, dict):
+            targets.extend(named_steps.values())
+        for target in targets:
+            if getattr(target, "n_jobs", None) == -1:
+                try:
+                    target.n_jobs = 1
+                except Exception:
+                    pass

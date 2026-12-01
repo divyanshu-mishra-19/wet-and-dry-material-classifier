@@ -66,10 +66,12 @@ echo " Local URL : http://localhost:${PORT}"
 if [[ -n "$LOCAL_IP" ]]; then
   echo " LAN URL   : http://${LOCAL_IP}:${PORT}"
 fi
-if [[ -f "$SCRIPT_DIR/models/testmodel.pkl" ]]; then
-  echo " Model     : Found models/testmodel.pkl"
+if [[ -f "$SCRIPT_DIR/models/waste_classifier.pkl" ]]; then
+  echo " Model     : Found models/waste_classifier.pkl"
+elif [[ -f "$SCRIPT_DIR/models/testmodel.pkl" ]]; then
+  echo " Model     : Found fallback models/testmodel.pkl"
 else
-  echo " Model     : NOT INSTALLED (thermal feed active, waiting for models/testmodel.pkl)"
+  echo " Model     : NOT INSTALLED (thermal feed active, waiting for models/waste_classifier.pkl)"
 fi
 echo "============================================================"
 

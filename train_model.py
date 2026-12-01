@@ -104,6 +104,12 @@ def train_and_evaluate(
     max_depth: int = 15,
 ) -> tuple[RandomForestClassifier, dict[str, Any], str, np.ndarray]:
     """Train Random Forest classifier on central ROI features and compute detailed metrics."""
+    unique_classes = np.unique(y)
+    if len(unique_classes) < 2:
+        raise ValueError(
+            f"Training requires both Dry (0) and Wet (1) samples; found only classes {unique_classes.tolist()}."
+        )
+
     # Stratified split to preserve class ratios
     X_train, X_test, y_train, y_test, mat_train, mat_test = train_test_split(
         X,
@@ -223,6 +229,10 @@ def save_model_artifacts(
     """Persist trained model, metadata, and validation experiment reports."""
     output_model_path.parent.mkdir(parents=True, exist_ok=True)
     experiments_dir.mkdir(parents=True, exist_ok=True)
+
+    # Switch to single-threaded inference after training/evaluation to eliminate
+    # per-frame threadpool overhead on Raspberry Pi single-sample predictions.
+    clf.n_jobs = 1
 
     # 1. Save trained model
     joblib.dump(clf, output_model_path)

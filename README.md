@@ -6,13 +6,13 @@ Real-time **Wet and Dry Waste Classification System** powered by a **Raspberry P
 
 ## 1. Project Overview
 
-This application continuously reads raw thermal frames from an MLX90640 infrared array, displays a live interpolated thermal heatmap on a clean industrial web dashboard, and classifies observed waste as **WET** or **DRY** once a trained model is placed at `models/testmodel.pkl`.
+This application continuously reads raw thermal frames from an MLX90640 infrared array, displays a live interpolated thermal heatmap with a central Specimen ROI overlay on a clean industrial web dashboard, and classifies observed waste as **WET** or **DRY** once a trained model is placed at `models/waste_classifier.pkl` (or fallback `models/testmodel.pkl`).
 
 Key capabilities:
-- Single-owner MLX90640 I2C camera service with automatic error recovery and clean shutdown.
-- Live 32 × 24 thermal visualization with dynamic temperature scale, min/max/avg telemetry, and client-side smooth interpolation (never fed to the ML model).
-- Stable `(1, 768)` `float32` row-major raw Celsius inference contract.
-- Graceful `MODEL NOT INSTALLED` mode when `models/testmodel.pkl` is absent (no fake predictions or synthetic confidence scores).
+- Single-owner MLX90640 I2C camera service (`busio.I2C(board.SCL, board.SDA, frequency=400000)`) with automatic error recovery and clean shutdown.
+- Live 32 × 24 thermal visualization with dynamic temperature scale, central 12 × 16 ROI bounding-box overlay, min/max/avg telemetry, and client-side smooth interpolation (never fed to the ML model).
+- Shared central ROI preprocessing (`rows 6:18, cols 8:24` -> `(1, 192)` `float32` row-major) across dataset auditing, training, and live inference.
+- Graceful `Model not loaded – camera monitoring available.` mode when no model is present (no fake predictions or synthetic confidence scores).
 - Automatic SQLite persistence, live statistics, Chart.js visualizations, and paginated history table.
 - Offline-ready dashboard (Chart.js bundled locally under `static/assets/`).
 
@@ -105,22 +105,29 @@ Access the dashboard:
 
 ---
 
-## 6. Model Installation & Input Contract
+## 6. Model Training, Dataset Audit & Input Contract
 
-This repository intentionally ships **without** a trained model file.
+This repository ignores trained `.pkl` binaries in Git (`.gitignore`).
 
-When your model is trained:
-1. Export it using Joblib (`joblib.dump(model, "models/testmodel.pkl")`).
-2. Place it at `models/testmodel.pkl`.
-3. Restart `./run.sh`.
+To audit a dataset and train a Random Forest model on central ROI features:
 
-### Fixed Input Contract
+```bash
+python audit_dataset.py --data-dir dataset
+python train_model.py --data-dir dataset
+```
 
-- **Shape:** `(n_samples, 768)` (`(1, 768)` per frame)
-- **Source:** Raw `24 × 32` Celsius matrix flattened in **row-major (`C`) order**
+This generates:
+- `models/waste_classifier.pkl` (primary model, also supports `models/testmodel.pkl` as fallback)
+- `models/model_metadata.json`
+- Validation metrics and confusion matrix in `experiments/training/`
+
+### Fixed Central ROI Input Contract
+
+- **Shape:** `(n_samples, 192)` (`(1, 192)` per frame)
+- **Source:** Central `12 × 16` ROI (`rows 6:18, cols 8:24`) extracted from raw `24 × 32` Celsius matrix in **row-major (`C`) order**
 - **Dtype:** `numpy.float32`
-- **Classes:** `"dry"` and `"wet"` (case-insensitive string labels)
-- **Preprocessing:** None applied in app code — embed any scaler/feature transforms inside your scikit-learn `Pipeline`.
+- **Classes:** `0` (`"dry"`) and `1` (`"wet"`) — both numeric `0/1` and string `"dry"/"wet"` labels supported
+- **Preprocessing:** Shared `extract_roi_features()` in `inference/preprocessing.py`
 
 See [models/README.md](models/README.md) for complete training & export instructions.
 
@@ -134,9 +141,9 @@ MLX90640 I2C ──▶ CameraService (single thread, 2 Hz) ──▶ ThermalProc
                  ┌─────────────────────────────────────────────┴───────────────────────┐
                  ▼                                                                     ▼
            EventBus (SSE)                                                      PredictionService
-                 │                                                         (loads models/testmodel.pkl)
-                 ▼                                                                     │
-      Dashboard (Canvas + Chart.js) ◀──── REST API + /api/stream ◀──── SQLite (database/predictions.db)
+                 │                                                         (loads waste_classifier.pkl
+                 ▼                                                          or fallback testmodel.pkl)
+      Dashboard (Canvas + ROI + Chart.js) ◀── REST API + /api/stream ◀──── SQLite (database/predictions.db)
 ```
 
 ### API Endpoints
@@ -202,6 +209,6 @@ sudo systemctl status waste-classifier.service
 ## 10. Troubleshooting
 
 - **Camera shows Disconnected / I2C errors:** Check `i2cdetect -y 1`, inspect 3.3V/SDA/SCL wiring, and check `logs/app.log`.
-- **Dashboard shows `MODEL NOT INSTALLED`:** Confirm `models/testmodel.pkl` exists and restart the application.
-- **Dashboard shows `MODEL ERROR`:** Verify your model accepts 768 features (`(1, 768) float32`), outputs `"dry"` / `"wet"` string labels, and was saved with a compatible `scikit-learn` / `joblib` version.
+- **Dashboard shows `Model not loaded`:** Confirm `models/waste_classifier.pkl` or `models/testmodel.pkl` exists and restart the application.
+- **Dashboard shows `MODEL ERROR`:** Verify your model accepts 192 central ROI features (`(1, 192) float32`), outputs `0`/`1` or `"dry"`/`"wet"` labels, and was saved with a compatible `scikit-learn` / `joblib` version.
 - **Port 5000 already in use:** Run with `PORT=5001 ./run.sh`.

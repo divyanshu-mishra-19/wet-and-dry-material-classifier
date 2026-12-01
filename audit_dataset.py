@@ -19,6 +19,7 @@ import csv
 import json
 import os
 from pathlib import Path
+import re
 import sys
 from typing import Any
 
@@ -29,25 +30,63 @@ from inference.preprocessing import extract_roi, extract_roi_features
 
 
 RECOGNIZED_MATERIALS = ("paper", "cloth", "cardboard", "tissue", "cotton")
+LABEL_HEADERS = {"label", "target", "class", "y", "wet_dry", "state", "moisture", "is_wet"}
+MATERIAL_HEADERS = {"material", "mat", "sample_type", "waste_type", "category"}
+SKIP_NUMERIC_HEADERS = {
+    "id",
+    "frame_id",
+    "sample_id",
+    "index",
+    "idx",
+    "timestamp",
+    "time",
+    "datetime",
+    "date",
+    "session",
+    "session_id",
+    "trial",
+    "run",
+}
 
 
 def detect_label_and_material(path: Path) -> tuple[int | None, str | None]:
     """Infer label (1=wet, 0=dry) and material name from directory path or filename."""
-    path_str = str(path).lower()
+    tokens = [tok for tok in re.split(r"[/\\_\-.\s]+", str(path).lower()) if tok]
+    token_set = set(tokens)
 
     label = None
-    if "/wet/" in path_str or "_wet" in path_str or "-wet" in path_str:
+    if "wet" in token_set and "dry" not in token_set:
         label = 1
-    elif "/dry/" in path_str or "_dry" in path_str or "-dry" in path_str:
+    elif "dry" in token_set and "wet" not in token_set:
         label = 0
+    else:
+        # Fallback if parent directories contain 'wet' and 'dry' in repo root name:
+        # inspect relative / deepest tokens from filename up
+        for tok in reversed(tokens):
+            if tok == "wet":
+                label = 1
+                break
+            if tok == "dry":
+                label = 0
+                break
 
     material = None
     for mat in RECOGNIZED_MATERIALS:
-        if mat in path_str:
+        if mat in token_set:
             material = mat
             break
 
     return label, material
+
+
+def _parse_label_token(val_str: str) -> int | None:
+    """Parse 'wet'/'1' -> 1 or 'dry'/'0' -> 0; return None if not a valid label token."""
+    text = val_str.strip().lower()
+    if text in ("wet", "1", "1.0"):
+        return 1
+    if text in ("dry", "0", "0.0"):
+        return 0
+    return None
 
 
 def parse_csv_file(path: Path) -> dict[str, Any]:
@@ -103,46 +142,85 @@ def parse_csv_file(path: Path) -> dict[str, Any]:
     # Check if first row is header
     first_row = rows[0]
     has_header = False
-    try:
-        [float(val.strip()) for val in first_row if val.strip()]
-    except ValueError:
-        has_header = True
+    for val in first_row:
+        s = val.strip()
+        if not s:
+            continue
+        try:
+            float(s)
+        except ValueError:
+            has_header = True
+            break
 
     result["header_detected"] = has_header
+    header_cols = [c.strip().lower() for c in first_row] if has_header else []
     data_rows = rows[1:] if has_header else rows
 
-    for row_idx, row in enumerate(data_rows):
-        if not row:
+    label_col_indices = {i for i, h in enumerate(header_cols) if h in LABEL_HEADERS}
+    material_col_indices = {i for i, h in enumerate(header_cols) if h in MATERIAL_HEADERS}
+    skip_col_indices = {i for i, h in enumerate(header_cols) if h in SKIP_NUMERIC_HEADERS}
+
+    for row in data_rows:
+        if not row or not any(cell.strip() for cell in row):
             continue
 
-        # Extract numeric values, skipping metadata columns if any
         num_vals: list[float] = []
-        row_label = inferred_label
-        row_material = inferred_material
+        row_label: int | None = None
+        row_material: str | None = inferred_material
 
         for col_idx, item in enumerate(row):
             val_str = item.strip()
             if not val_str:
                 continue
 
-            # Check if this column represents a label or material string
+            if col_idx in label_col_indices:
+                parsed_lbl = _parse_label_token(val_str)
+                if parsed_lbl is not None:
+                    row_label = parsed_lbl
+                continue
+
+            if col_idx in material_col_indices:
+                row_material = val_str.lower()
+                continue
+
+            if col_idx in skip_col_indices:
+                continue
+
             val_lower = val_str.lower()
-            if val_lower in ("wet", "1") and row_label is None and len(num_vals) == 0:
-                row_label = 1
+            if val_lower in ("wet", "dry"):
+                row_label = 1 if val_lower == "wet" else 0
                 continue
-            if val_lower in ("dry", "0") and row_label is None and len(num_vals) == 0:
-                row_label = 0
-                continue
-            if val_lower in RECOGNIZED_MATERIALS and row_material is None:
-                row_material = val_lower
+            if val_lower in RECOGNIZED_MATERIALS:
+                if row_material is None:
+                    row_material = val_lower
                 continue
 
             try:
                 val = float(val_str)
                 num_vals.append(val)
             except ValueError:
-                # non-numeric metadata column
+                # Non-numeric metadata column
                 pass
+
+        # Support headerless (768 pixels + numeric 0/1 label) or (0/1 label + 768 pixels)
+        if len(num_vals) == config.THERMAL_PIXEL_COUNT + 1 and not label_col_indices:
+            last_val = num_vals[-1]
+            first_val = num_vals[0]
+            if last_val in (0.0, 1.0) and first_val not in (0.0, 1.0):
+                if row_label is None:
+                    row_label = int(last_val)
+                num_vals = num_vals[:-1]
+            elif first_val in (0.0, 1.0) and last_val not in (0.0, 1.0):
+                if row_label is None:
+                    row_label = int(first_val)
+                num_vals = num_vals[1:]
+            elif last_val in (0.0, 1.0):
+                if row_label is None:
+                    row_label = int(last_val)
+                num_vals = num_vals[:-1]
+
+        if row_label is None:
+            row_label = inferred_label
 
         if len(num_vals) == config.THERMAL_PIXEL_COUNT:
             arr = np.array(num_vals, dtype=np.float32)

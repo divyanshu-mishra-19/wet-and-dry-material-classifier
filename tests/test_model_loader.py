@@ -128,3 +128,40 @@ def test_valid_sklearn_pipeline_loads_and_detects_proba_support(tmp_path: Path) 
     status_no_proba = loader_no_proba.load()
     assert status_no_proba.state == ModelState.READY
     assert status_no_proba.supports_confidence is False
+
+
+def test_default_loader_falls_back_to_backup_model_and_ignores_mismatched_metadata(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import json
+
+    primary_path = tmp_path / "waste_classifier.pkl"
+    backup_path = tmp_path / "testmodel.pkl"
+    metadata_path = tmp_path / "model_metadata.json"
+
+    joblib.dump(_train_roi_pipeline(labels=(0, 1), with_proba=True), backup_path)
+    metadata_path.write_text(
+        json.dumps({"model_filename": "waste_classifier.pkl", "expected_features": 768}),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(config, "MODEL_PATH", primary_path)
+    monkeypatch.setattr(config, "BACKUP_MODEL_PATH", backup_path)
+    monkeypatch.setattr(config, "METADATA_PATH", metadata_path)
+
+    loader = ModelLoader()
+    status = loader.load()
+    assert status.state == ModelState.READY
+    assert status.model_path == str(backup_path)
+    assert status.expected_features == config.ROI_FEATURE_COUNT
+    assert status.metadata is None
+
+
+def test_normalize_class_label_rejects_booleans() -> None:
+    import pytest
+    from inference.model_interface import ModelInferenceError, normalize_class_label
+
+    with pytest.raises(ModelInferenceError):
+        normalize_class_label(True)
+    with pytest.raises(ModelInferenceError):
+        normalize_class_label(False)

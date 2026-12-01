@@ -105,7 +105,7 @@ def create_app(
     db_manager.initialize()
     repository = PredictionRepository(db_manager)
 
-    model_loader = ModelLoader(model_path=model_path or config.MODEL_PATH)
+    model_loader = ModelLoader(model_path=model_path)
     model_loader.load()
 
     event_bus = EventBus()

@@ -25,6 +25,10 @@ def normalize_class_label(label: Any) -> str:
         - String labels: 'wet', 'dry' (case-insensitive)
         - Numeric labels: 1 -> 'WET', 0 -> 'DRY' (standard dataset convention)
     """
+    if isinstance(label, bool):
+        raise ModelInferenceError(
+            f"Unsupported boolean label {label!r}; expected 'wet'/'dry' or 1/0 (Dry=0, Wet=1)."
+        )
     if isinstance(label, (bytes, bytearray)):
         text = label.decode("utf-8", errors="replace").strip().lower()
         if text in ("1", "wet"):

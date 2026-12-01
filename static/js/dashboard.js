@@ -20,6 +20,7 @@
       features: 192,
     },
     showRoi: true,
+    lastFrame: null,
     charts: {
       distribution: null,
       timeline: null,
@@ -168,7 +169,8 @@
       el.modelNotice.classList.remove("hidden");
       el.modelNoticeTitle.textContent = "Model not loaded – camera monitoring available.";
       el.modelNoticeBody.textContent =
-        "Place your trained model file at models/testmodel.pkl and restart the application to enable predictions.";
+        model.instructions ||
+        "Place your trained model file at models/waste_classifier.pkl or models/testmodel.pkl and restart the application to enable predictions.";
       renderWaitingPrediction("Model not loaded – camera monitoring available.");
     } else {
       setDotClass(el.modelDot, "error");
@@ -179,7 +181,8 @@
       el.modelNotice.className = "model-notice notice-error";
       el.modelNoticeTitle.textContent = "Model Could Not Be Loaded";
       el.modelNoticeBody.textContent =
-        "Check that models/testmodel.pkl is a valid compatible model file, then restart the app.";
+        model.message ||
+        "Check that models/waste_classifier.pkl or models/testmodel.pkl is a valid compatible model file, then restart the app.";
       renderWaitingPrediction("Model unavailable");
     }
   }
@@ -259,6 +262,7 @@
   function renderThermalFrame(frame) {
     if (!frame || !Array.isArray(frame.matrix) || frame.matrix.length === 0) return;
 
+    state.lastFrame = frame;
     el.thermalOverlay.classList.add("hidden");
     const minT = Number(frame.min_temp);
     const maxT = Number(frame.max_temp);
@@ -688,6 +692,9 @@
       el.roiBadge.addEventListener("click", () => {
         state.showRoi = !state.showRoi;
         el.roiBadge.style.opacity = state.showRoi ? "1" : "0.5";
+        if (state.lastFrame) {
+          renderThermalFrame(state.lastFrame);
+        }
       });
     }
 
